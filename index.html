@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>头像涂鸦工具</title>
+    <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+    <style>
+        :root { --primary: #6366f1; --bg: #f8fafc; }
+        * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+        body { margin: 0; font-family: 'Segoe UI', system-ui, sans-serif; background: var(--bg); display: flex; flex-direction: column; align-items: center; min-height: 100vh; padding: 20px; color: #334155; }
+        
+        h1 { margin: 0 0 20px; font-size: 22px; color: var(--primary); letter-spacing: -0.5px; }
+
+        #canvas-area {
+            position: relative;
+            width: 320px; height: 320px;
+            background: #e2e8f0;
+            border: 2px dashed #cbd5e1;
+            border-radius: 16px;
+            overflow: hidden;
+            margin-bottom: 20px;
+            box-shadow: 0 10px 15px -3px rgba(0,0,0,0.05);
+        }
+
+        #avatar-img {
+            width: 100%; height: 100%;
+            object-fit: cover;
+            display: none;
+            pointer-events: none;
+        }
+
+        .placeholder {
+            position: absolute; top: 50%; left: 50%;
+            transform: translate(-50%, -50%);
+            color: #94a3b8; text-align: center; pointer-events: none;
+            font-size: 14px; line-height: 1.6;
+        }
+
+        .sticker {
+            position: absolute;
+            cursor: grab;
+            font-size: 50px;
+            line-height: 1;
+            touch-action: none;
+            z-index: 10;
+        }
+        .sticker:active { cursor: grabbing; }
+        .sticker.hidden { display: none !important; }
+
+        .resize-handle {
+            position: absolute;
+            bottom: -8px; right: -8px;
+            width: 20px; height: 20px;
+            background: var(--primary);
+            border: 2px solid white;
+            border-radius: 50%;
+            cursor: nwse-resize;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+            z-index: 20;
+            touch-action: none;
+        }
+        .resize-handle:active { transform: scale(1.2); background: #4f46e5; }
+
+        .controls { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; margin-bottom: 12px; width: 100%; max-width: 340px; }
+        
+        button, label {
+            padding: 10px 16px;
+            border: none; border-radius: 10px;
+            background: var(--primary); color: white;
+            cursor: pointer; font-size: 13px; font-weight: 600;
+            transition: all 0.2s;
+            flex: 1; text-align: center; min-width: 80px;
+        }
+        button:hover, label:hover { opacity: 0.9; transform: translateY(-1px); }
+        button:active { transform: translateY(1px); }
+        
+        .btn-outline { background: white; color: var(--primary); border: 1px solid #e2e8f0; }
+        .btn-danger { background: #ef4444; }
+        .btn-success { background: #10b981; margin-top: 8px; }
+
+        input[type="file"] { display: none; }
+
+        @media (max-width: 360px) {
+            #canvas-area { width: 92vw; height: 92vw; }
+            button, label { padding: 8px 10px; font-size: 12px; }
+        }
+    </style>
+</head>
+<body>
+
+    <h1>🎨 头像涂鸦</h1>
+
+    <div id="canvas-area">
+        <div class="placeholder" id="placeholder">点击“上传头像”开始<br>📷</div>
+        <img id="avatar-img" alt="Avatar">
+        
+        <!-- 帽子 -->
+        <div class="sticker hidden" id="hat" style="top: 10px; left: 120px;">
+            🎩
+            <div class="resize-handle"></div>
+        </div>
+        
+        <!-- B字眼镜 -->
+        <div class="sticker hidden" id="glasses" style="top: 130px; left: 130px; font-weight: bold; color: #1e293b;">
+            B
+            <div class="resize-handle"></div>
+        </div>
+    </div>
+
+    <div class="controls">
+        <label for="file-input">📤 上传</label>
+        <input type="file" id="file-input" accept="image/*">
+        <button class="btn-danger" id="btn-delete" style="display:none;">🗑️ 删除</button>
+    </div>
+
+    <div class="controls">
+        <button class="btn-outline" id="btn-hat">🎩 帽子</button>
+        <button class="btn-outline" id="btn-glasses">🅱️ B字眼镜</button>
+    </div>
+
+    <div class="controls">
+        <button class="btn-success" id="btn-download">💾 下载高清</button>
+    </div>
+
+<script>
+    const canvasArea = document.getElementById('canvas-area');
+    const avatarImg = document.getElementById('avatar-img');
+    const placeholder = document.getElementById('placeholder');
+    const fileInput = document.getElementById('file-input');
+    const btnDelete = document.getElementById('btn-delete');
+    
+    const stickers = {
+        hat: document.getElementById('hat'),
+        glasses: document.getElementById('glasses')
+    };
+
+    let hasImage = false;
+
+    // 1. 上传与删除
+    fileInput.addEventListener('change', (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (event) => {
+            avatarImg.src = event.target.result;
+            avatarImg.style.display = 'block';
+            placeholder.style.display = 'none';
+            btnDelete.style.display = 'inline-block';
+            hasImage = true;
+            Object.values(stickers).forEach(s => s.classList.remove('hidden'));
+        };
+        reader.readAsDataURL(file);
+        fileInput.value = '';
+    });
+
+    btnDelete.addEventListener('click', () => {
+        avatarImg.src = '';
+        avatarImg.style.display = 'none';
+        placeholder.style.display = 'block';
+        btnDelete.style.display = 'none';
+        hasImage = false;
+        Object.values(stickers).forEach(s => s.classList.add('hidden'));
+    });
+
+    // 2. 装饰物开关
+    document.getElementById('btn-hat').onclick = () => toggleSticker('hat');
+    document.getElementById('btn-glasses').onclick = () => toggleSticker('glasses');
+
+    function toggleSticker(name) {
+        if (!hasImage) return alert('请先上传头像！');
+        stickers[name].classList.toggle('hidden');
+    }
+
+    // 3. 核心交互：移动 + 缩放
+    function initInteractions(element) {
+        const handle = element.querySelector('.resize-handle');
+        let isDragging = false;
+        let isResizing = false;
+        let startX, startY, startLeft, startTop, startSize;
+
+        const onPointerDownMove = (e) => {
+            if (e.target === handle) return;
+            e.preventDefault();
+            isDragging = true;
+            const point = e.touches ? e.touches[0] : e;
+            startX = point.clientX;
+            startY = point.clientY;
+            startLeft = element.offsetLeft;
+            startTop = element.offsetTop;
+            
+            document.addEventListener('mousemove', onPointerMoveMove);
+            document.addEventListener('mouseup', onPointerUp);
+            document.addEventListener('touchmove', onPointerMoveMove, { passive: false });
+            document.addEventListener('touchend', onPointerUp);
+        };
+
+        const onPointerMoveMove = (e) => {
+            if (!isDragging) return;
+            e.preventDefault();
+            const point = e.touches ? e.touches[0] : e;
+            const dx = point.clientX - startX;
+            const dy = point.clientY - startY;
+            
+            const parentRect = canvasArea.getBoundingClientRect();
+            const elRect = element.getBoundingClientRect();
+            
+            let newLeft = startLeft + dx;
+            let newTop = startTop + dy;
+            
+            newLeft = Math.max(0, Math.min(newLeft, parentRect.width - elRect.width));
+            newTop = Math.max(0, Math.min(newTop, parentRect.height - elRect.height));
+            
+            element.style.left = newLeft + 'px';
+            element.style.top = newTop + 'px';
+        };
+
+        const onPointerDownResize = (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            isResizing = true;
+            const point = e.touches ? e.touches[0] : e;
+            startX = point.clientX;
+            startY = point.clientY;
+            startSize = parseFloat(getComputedStyle(element).fontSize);
+            
+            document.addEventListener('mousemove', onPointerMoveResize);
+            document.addEventListener('mouseup', onPointerUp);
+            document.addEventListener('touchmove', onPointerMoveResize, { passive: false });
+            document.addEventListener('touchend', onPointerUp);
+        };
+
+        const onPointerMoveResize = (e) => {
+            if (!isResizing) return;
+            e.preventDefault();
+            const point = e.touches ? e.touches[0] : e;
+            const dx = point.clientX - startX;
+            const dy = point.clientY - startY;
+            
+            const delta = (dx + dy) / 2; 
+            let newSize = startSize + delta * 0.5;
+            
+            newSize = Math.max(20, Math.min(newSize, 200));
+            element.style.fontSize = newSize + 'px';
+        };
+
+        const onPointerUp = () => {
+            isDragging = false;
+            isResizing = false;
+            document.removeEventListener('mousemove', onPointerMoveMove);
+            document.removeEventListener('mouseup', onPointerUp);
+            document.removeEventListener('touchmove', onPointerMoveMove);
+            document.removeEventListener('touchend', onPointerUp);
+            document.removeEventListener('mousemove', onPointerMoveResize);
+            document.removeEventListener('touchmove', onPointerMoveResize);
+        };
+
+        element.addEventListener('mousedown', onPointerDownMove);
+        element.addEventListener('touchstart', onPointerDownMove, { passive: false });
+        handle.addEventListener('mousedown', onPointerDownResize);
+        handle.addEventListener('touchstart', onPointerDownResize, { passive: false });
+    }
+
+    Object.values(stickers).forEach(initInteractions);
+
+    // 4. 下载
+    document.getElementById('btn-download').addEventListener('click', () => {
+        if (!hasImage) return alert('没有头像可下载！');
+        
+        const btn = document.getElementById('btn-download');
+        btn.innerText = "⏳ 生成中...";
+        btn.disabled = true;
+
+        const controls = document.querySelectorAll('.controls');
+        controls.forEach(c => c.style.display = 'none');
+
+        html2canvas(canvasArea, {
+            backgroundColor: null,
+            scale: 2,
+            useCORS: true,
+            logging: false
+        }).then(canvas => {
+            const link = document.createElement('a');
+            link.download = 'avatar-b.png';
+            link.href = canvas.toDataURL('image/png');
+            link.click();
+            
+            controls.forEach(c => c.style.display = 'flex');
+            btn.innerText = "💾 下载高清";
+            btn.disabled = false;
+        }).catch(() => {
+            alert("下载失败");
+            controls.forEach(c => c.style.display = 'flex');
+            btn.innerText = "💾 下载高清";
+            btn.disabled = false;
+        });
+    });
+
+</script>
+</body>
+</html>
